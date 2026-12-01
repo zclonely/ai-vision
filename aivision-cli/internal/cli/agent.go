@@ -42,10 +42,14 @@ type installationStatus struct {
 const agentUsage = `Check an Agent's installation, reporting credentials and recent telemetry.
 
 Usage:
+  aiv agent check-update codex [--profile NAME] [--config-dir DIR] [--format text|json]
   aiv agent status <agent> [--profile NAME] [--config-dir DIR]
                            [--python PATH] [--format text|json]
 
-Checks:
+check-update reads the public deployment catalog, the installed Codex binary,
+and its saved collection mode. The pilot supports macOS arm64.
+
+Status checks:
   Mode          Show the saved local collection mode and current process override.
                 This does not verify the host environment or a running session.
   Installation  Inspect local plugin files and native hook/plugin registration.
@@ -101,6 +105,9 @@ func cmdAgent(args []string) error {
 	if args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
 		fmt.Print(agentHelp())
 		return nil
+	}
+	if args[0] == "check-update" {
+		return cmdCheckUpdate(args[1:])
 	}
 	if args[0] != "status" {
 		return fmt.Errorf("unknown agent command %q", args[0])

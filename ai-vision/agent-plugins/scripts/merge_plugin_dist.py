@@ -17,10 +17,13 @@ from pathlib import Path
 import shutil
 import sys
 
+from verify_plugin_dist import validate_manifest_policy
+
 
 def merge_index(existing: dict | None, incoming: dict, key: str) -> dict:
+    validate_manifest_policy(incoming, key)
     if existing is None:
-        return {"version": incoming["version"], "downloads": list(incoming["downloads"])}
+        existing = {"version": incoming["version"], "downloads": []}
     if existing["version"] != incoming["version"]:
         raise SystemExit(f"{key}: version mismatch across fragments: "
                          f"{existing['version']} vs {incoming['version']}")
@@ -32,6 +35,10 @@ def merge_index(existing: dict | None, incoming: dict, key: str) -> dict:
         if target not in seen:
             existing["downloads"].append(item)
             seen[target] = item
+    if "update_policy" in incoming:
+        if "update_policy" in existing and existing["update_policy"] != incoming["update_policy"]:
+            raise SystemExit(f"{key}: conflicting release update policies")
+        existing["update_policy"] = incoming["update_policy"]
     return existing
 
 

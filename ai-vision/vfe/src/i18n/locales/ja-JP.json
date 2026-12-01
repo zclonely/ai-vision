@@ -2710,6 +2710,8 @@
     "confirmRemove": "削除を確定",
     "removed": "削除しました",
     "pending": "インストール待ち",
+    "collectorUpdateAvailable": "新バージョンあり",
+    "collectorVersionChange": "このデプロイのコレクター：{{previous}} → {{current}}",
     "connected": "接続済み",
     "editSetup": "接続設定を編集",
     "connectedVia": "接続チャネル：{{channel}}",

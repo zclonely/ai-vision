@@ -2743,6 +2743,8 @@
     "confirmRemove": "确认移除",
     "removed": "已移除",
     "pending": "待安装",
+    "collectorUpdateAvailable": "有新版本",
+    "collectorVersionChange": "本部署采集器：{{previous}} → {{current}}",
     "connected": "已接入",
     "editSetup": "编辑接入",
     "connectedVia": "接入渠道：{{channel}}",

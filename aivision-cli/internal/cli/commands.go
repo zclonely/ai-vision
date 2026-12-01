@@ -747,6 +747,7 @@ Account, spaces and query keys:
 
 Agent onboarding:
   connect <agent>      Register/reuse an Agent and install its telemetry hook
+  agent check-update codex  Check this macOS arm64 collector against the deployment catalog
   agent status <agent> Check local installation, ingest credentials and recent traces
   Hook installation needs Python 3.11+, an installed host Agent and a reachable
   deployment. Supported platforms: Linux/macOS on x64/arm64. No query key is

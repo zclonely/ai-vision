@@ -86,6 +86,7 @@ function renderPage(
     },
     "@tanstack/react-query": {
       useQueryClient: () => ({}),
+      useQuery: () => ({}),
       useMutation: () => ({}),
     },
     "@/contexts/AgentContext": {

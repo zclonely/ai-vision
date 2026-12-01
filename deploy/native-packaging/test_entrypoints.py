@@ -92,7 +92,7 @@ class NativeEntrypointTests(unittest.TestCase):
 
     def test_startup_forwards_term_and_int_and_reaps_each_active_child(self):
         stages = (("backend", "migrate"), ("backend", "ensure_platform_config"),
-                  ("backend", "seed_data"), ("agentlens", "org-read"),
+                  ("backend", "seed_data"), ("backend", "record_collector_release"), ("agentlens", "org-read"),
                   ("agentlens", "migrate"), ("agentlens", "retry-sleep"))
         for component, stage in stages:
             for number, name in ((signal.SIGTERM, "TERM"), (signal.SIGINT, "INT")):
@@ -124,14 +124,15 @@ class NativeEntrypointTests(unittest.TestCase):
                 process.communicate(timeout=3)
                 calls = self.calls(root)
                 self.assertEqual([call[0] for call in calls],
-                                 ["migrate", "ensure_platform_config", "seed_data", "custom" if custom else "serve_with_projector"])
+                                 ["migrate", "ensure_platform_config", "seed_data"] +
+                                 (["custom"] if custom else ["record_collector_release", "serve_with_projector"]))
                 self.assertEqual(calls[0][3], "migrate --noinput")
                 self.assertEqual(calls[-1][3], "two words" if custom else "serve_with_projector --address 0.0.0.0:9012")
                 self.assertEqual(int(calls[-1][1]), process.pid, "server must replace PID 1")
                 self.assertEqual(process.returncode, 27 if custom else 0)
 
     def test_backend_stops_on_each_bootstrap_failure_with_original_status(self):
-        order = ["migrate", "ensure_platform_config", "seed_data"]
+        order = ["migrate", "ensure_platform_config", "seed_data", "record_collector_release"]
         for index, stage in enumerate(order):
             with self.subTest(stage=stage):
                 root, entrypoint, env = self.fixture("backend", FAIL_STAGE=stage)

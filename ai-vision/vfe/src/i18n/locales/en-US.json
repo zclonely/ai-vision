@@ -2743,6 +2743,8 @@
     "confirmRemove": "Remove",
     "removed": "Removed",
     "pending": "Pending installation",
+    "collectorUpdateAvailable": "New version",
+    "collectorVersionChange": "Collector on this deployment: {{previous}} → {{current}}",
     "connected": "Connected",
     "editSetup": "Edit setup",
     "connectedVia": "Channel: {{channel}}",

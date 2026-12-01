@@ -157,3 +157,23 @@ aiv connect codex --base-url https://vision.example.com --space-id <space-uuid> 
 - 后端镜像需包含新版 `scripts/connect` 和目标平台的 `dist/` 产物，SigNoz datasource 与网关需完成既有初始化。没有远端镜像时可本地构建同一个镜像；客户端安装流程不变，但本地仅构建一个架构的 hook 不等于具备四平台产物。
 
 团队成员邀请、Windows、hook 自动升级和卸载不在本轮范围内。
+
+## Codex 采集器更新检查
+
+在安装采集器的 Mac 上运行：
+
+```bash
+aiv agent check-update codex
+aiv agent check-update codex --profile team --config-dir ~/.codex --format json
+```
+
+首版支持 macOS arm64。命令读取所选 profile 对应部署的公开 catalog，核对本机安装记录、实际 cdxhooks 可执行文件的架构与 SHA-256，以及 ingest.json 中保存的采集模式。判定适用于保存的配置，已运行会话可能使用不同模式。检查全程只读。
+
+| status | 含义 |
+|---|---|
+| `on_target` | 本机版本和校验和均符合部署中对应平台的制品。 |
+| `unaffected` | 本机版本或保存的采集模式不在此次更新策略的适用范围内。 |
+| `recommended` / `required` | 本机匹配部署声明的建议或必须更新策略，`reason` 给出原因。 |
+| `unknown` | 证据不足，例如缺少安装记录、校验和不符或当前部署没有适用策略。命令退出码为 1。 |
+
+其他判定的退出码为 0。可选的 `version_change` 只描述部署记录中的版本变化；脚本应读取 `status` 判断这台机器是否需要操作。

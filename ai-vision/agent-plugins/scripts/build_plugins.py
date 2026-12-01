@@ -15,6 +15,8 @@ import tarfile
 import tempfile
 import tomllib
 
+from verify_plugin_dist import validate_manifest_policy
+
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = json.loads((ROOT / "agents.json").read_text())
 
@@ -84,18 +86,24 @@ def build(plugin, output, target, install_deps):
             with tarfile.open(staged, "w:gz") as archive:
                 archive.add(package, arcname="package")
         checksum = hashlib.sha256(staged.read_bytes()).hexdigest()
+        index = output / plugin["key"] / "latest.json"
+        latest = json.loads(index.read_text()) if index.exists() else {}
+        downloads = latest.get("downloads", []) if latest.get("version") == version else []
+        downloads = [d for d in downloads if (d["platform"], d["arch"]) != (system, arch)]
+        downloads.append({"filename": filename, "platform": system, "arch": arch,
+                          "collection_modes": ["full", "privacy"],
+                          "label": f"{system} {arch}", "sha256": checksum,
+                          "target_filename": binary_name if plugin.get("binary") else f"{plugin['package']}.tgz"})
+        temporary = Path(staging) / "latest.json"
+        manifest = {"version": version, "downloads": downloads}
+        policy_path = source / "update-policies" / f"{version}.json"
+        if (plugin["key"] == "codex" and policy_path.is_file()
+                and any((d["platform"], d["arch"]) == ("darwin", "arm64") for d in downloads)):
+            manifest["update_policy"] = json.loads(policy_path.read_text())
+            validate_manifest_policy(manifest, plugin["key"])
+        temporary.write_text(json.dumps(manifest, indent=2) + "\n")
         os.replace(staged, final)
-    index = output / plugin["key"] / "latest.json"
-    latest = json.loads(index.read_text()) if index.exists() else {}
-    downloads = latest.get("downloads", []) if latest.get("version") == version else []
-    downloads = [d for d in downloads if (d["platform"], d["arch"]) != (system, arch)]
-    downloads.append({"filename": filename, "platform": system, "arch": arch,
-                      "collection_modes": ["full", "privacy"],
-                      "label": f"{system} {arch}", "sha256": checksum,
-                      "target_filename": binary_name if plugin.get("binary") else f"{plugin['package']}.tgz"})
-    temporary = index.with_suffix(".tmp")
-    temporary.write_text(json.dumps({"version": version, "downloads": downloads}, indent=2) + "\n")
-    os.replace(temporary, index)
+        os.replace(temporary, index)
     print(f"Ready: {plugin['name']} {version} {system}/{arch}")
 
 

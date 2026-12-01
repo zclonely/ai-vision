@@ -61,6 +61,7 @@ import {
 } from "@/components/agents/guidance/localizeGuideSections"
 import { HermesRelayGuide } from "./onboarding/HermesRelayGuide"
 import { isHermesRelayOnboarding } from "./onboarding/hermesRelayConfiguration"
+import { useOnboardingCatalog } from "@/agents/lib/useOnboardingCatalog"
 import { ApplicationConnectionDetails } from "./onboarding/ApplicationConnectionDetails"
 import { EnableSteps, Fireworks } from "@/components/agents/celebration"
 import {
@@ -129,6 +130,10 @@ interface FleetAgent {
   metadata: Record<string, unknown> | null
   status: number
   icon?: string | null
+}
+
+function isConnectedCodex(agent: FleetAgent) {
+  return agent.agent_product === "Codex" && agent.status === 1
 }
 
 interface ModalAgent {
@@ -309,6 +314,8 @@ function AgentFleetContent({
       !getIntegrationProjectIdentity(agent, agentTypes)
   )
 
+  const catalog = useOnboardingCatalog(customFleet.some(isConnectedCodex))
+
   if (allFleetAgents.length === 0) {
     return (
       <Hint
@@ -379,6 +386,11 @@ function AgentFleetContent({
                     ? agent.status === 1
                       ? t("agentAccess.connected")
                       : t("langfuseOnboarding.frameworkNotConnected")
+                    : undefined
+                }
+                versionChange={
+                  isApplication && isConnectedCodex(agent) && catalog.isSuccess
+                    ? catalog.data.codexVersionChange
                     : undefined
                 }
                 framework={identity?.framework}

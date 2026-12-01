@@ -11,9 +11,29 @@ import platform
 import re
 import struct
 import subprocess
+import sys
 import tarfile
 
 PLATFORMS = {('linux-gnu', 'x64'), ('linux-gnu', 'arm64'), ('darwin', 'x64'), ('darwin', 'arm64')}
+
+
+def validate_manifest_policy(index, key):
+    if "update_policy" not in index:
+        return
+    # Builds and sparse release checkouts use the same dependency-free contract as Django.
+    backend = Path(__file__).resolve().parents[2] / "aivision-py-be"
+    if str(backend) not in sys.path:
+        sys.path.append(str(backend))
+    from aivision_backend.collector_policy import validate_update_policy
+
+    version = index["version"]
+    matches = [item for item in index["downloads"]
+               if (item["platform"], item["arch"]) == ("darwin", "arm64")]
+    if (key != "codex" or len(matches) != 1
+            or matches[0]["filename"] != f"cdxhooks-{version}-darwin-arm64"
+            or matches[0]["target_filename"] != "cdxhooks"):
+        raise ValueError("Codex update_policy requires its release's darwin/arm64 artifact")
+    validate_update_policy(index["update_policy"], version, matches[0].get("collection_modes", ["full"]))
 
 
 def binary_platform(path):
@@ -66,6 +86,7 @@ def verify(dist, catalog, required, agents=None, require_privacy=False, max_glib
             continue
         root = dist / plugin['key']
         index = json.loads((root / 'latest.json').read_text())
+        validate_manifest_policy(index, plugin['key'])
         version = index['version']
         if Path(version).name != version or version in ('.', '..'):
             raise ValueError('Invalid artifact version')

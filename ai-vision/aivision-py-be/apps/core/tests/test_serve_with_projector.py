@@ -306,6 +306,7 @@ class ContainerEntrypointTests(SimpleTestCase):
                     ['manage.py', 'migrate', '--noinput'],
                     ['manage.py', 'ensure_platform_config'],
                     ['manage.py', 'seed_data'],
+                    ['manage.py', 'record_collector_release'],
                     ['manage.py', 'serve_with_projector', '--address', address],
                 ])
 

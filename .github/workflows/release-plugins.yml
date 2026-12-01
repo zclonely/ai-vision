@@ -189,7 +189,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          sparse-checkout: ${{ env.PLUGINS_DIR }}
+          sparse-checkout: |
+            ${{ env.PLUGINS_DIR }}
+            ai-vision/aivision-py-be/aivision_backend
 
       - uses: actions/setup-python@v5
         with:

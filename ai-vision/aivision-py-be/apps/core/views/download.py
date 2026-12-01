@@ -1,6 +1,7 @@
 from rest_framework.permissions import AllowAny
 from rest_framework.views import APIView
 
+from ..services.collector_release import add_version_change
 from ..services.plugin_artifacts import (
     latest_plugin,
     plugin_catalog,
@@ -27,10 +28,13 @@ class PublicAgentDownloadLatestView(APIView):
 
 def _catalog_response(request):
     base = public_base_url(request)
+    agents = [latest_plugin(plugin, base) for plugin in plugin_catalog()]
+    for entry in agents:
+        add_version_change(entry)
     return success_response(
         {
             "cdn_base": base,
-            "agents": [latest_plugin(plugin, base) for plugin in plugin_catalog()],
+            "agents": agents,
             "support_files": support_files(base),
         }
     )

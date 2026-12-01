@@ -3,6 +3,7 @@ import { guideFixture, guideSpace } from "./productGuide.fixtures"
 
 const agentUuid = "33333333-3333-4333-8333-333333333333"
 const spaceUuid = "44444444-4444-4444-8444-444444444444"
+const catalogPath = "/api/public/onboarding/catalog.json"
 const publicUrl = "https://vision.example.test"
 const appName = "DeepSeek Harness"
 
@@ -11,17 +12,21 @@ async function mockFleet(
   options: {
     catalogUnavailable?: boolean
     hermes?: boolean
+    codex?: boolean
+    status?: number
+    catalogAgents?: unknown[]
     savedGuide?: "linux-only" | "windows-and-unix"
   } = {}
 ) {
   const linuxOnly = options.savedGuide === "linux-only"
-  const name = options.hermes ? "Hermes Agent" : linuxOnly ? "Codex" : appName
+  const codex = options.codex || linuxOnly
+  const name = options.hermes ? "Hermes Agent" : codex ? "Codex" : appName
   const product = options.hermes
     ? "Hermes"
-    : linuxOnly
+    : codex
       ? "Codex"
       : "DeepSeekHarness"
-  const plugin = linuxOnly ? "codex" : "dsh"
+  const plugin = codex ? "codex" : "dsh"
   const state = { runs: 0, unexpected: [] }
   const paths: string[] = []
   await page.addInitScript(() => localStorage.setItem("language", "zh-CN"))
@@ -30,11 +35,16 @@ async function mockFleet(
     const url = new URL(request.url())
     const path = url.pathname
     paths.push(path)
-    if (path === "/api/public/onboarding/catalog.json") {
+    if (path === catalogPath) {
       await route.fulfill(
         options.catalogUnavailable
           ? { status: 503, json: { code: 503 } }
-          : { json: { code: 0, data: { cdn_base: publicUrl } } }
+          : {
+              json: {
+                code: 0,
+                data: { cdn_base: publicUrl, agents: options.catalogAgents },
+              },
+            }
       )
       return
     }
@@ -86,7 +96,7 @@ async function mockFleet(
           uuid: agentUuid,
           agent_product: product,
           name,
-          status: 1,
+          status: options.status ?? 1,
         })
       }
       const install = {
@@ -387,4 +397,95 @@ test("connected Hermes uses the same read-only details as other applications", a
   await expect(
     dialog.getByRole("button", { name: "生成上报授权" })
   ).toHaveCount(0)
+})
+
+const collector = {
+  key: "codex",
+  version: "0.3.19",
+  version_change: { previous: "0.3.18", current: "0.3.19" },
+}
+
+test("a connected Codex card shows only the deployment collector change on hover and focus", async ({
+  page,
+}, testInfo) => {
+  const { paths } = await mockFleet(page, {
+    codex: true,
+    catalogAgents: [collector],
+  })
+  const card = page.locator(".group").filter({
+    has: page.getByRole("heading", { name: "Codex", exact: true }),
+  })
+  const badge = card.getByRole("button", { name: "有新版本", exact: true })
+  const details = card.getByRole("button", { name: "接入信息" })
+  const tooltip = page.getByRole("tooltip")
+  await expect(badge).toBeVisible()
+  await expect(card.getByText("已接入", { exact: true })).toBeVisible()
+  await expect(tooltip).toHaveCount(0)
+  await card.screenshot({ path: testInfo.outputPath("collector-card.png") })
+  await badge.hover()
+  await expect(tooltip).toHaveText("本部署采集器：0.3.18 → 0.3.19")
+  const bounds = (await card.boundingBox())!
+  await page.screenshot({
+    path: testInfo.outputPath("collector-tooltip.png"),
+    clip: bounds,
+  })
+  await page.mouse.move(0, 0, { steps: 12 })
+  await expect(tooltip).toBeHidden()
+  await details.focus()
+  await page.keyboard.press("Shift+Tab")
+  await expect(badge).toBeFocused()
+  await expect(tooltip).toHaveText("本部署采集器：0.3.18 → 0.3.19")
+  await page.keyboard.press("Escape")
+  await expect(tooltip).toBeHidden()
+  await details.click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog.getByText(publicUrl)).toBeVisible()
+  await expect(dialog.getByText(/有新版本|0\.3\.19/)).toHaveCount(0)
+  expect(paths.filter((path) => path === catalogPath)).toHaveLength(1)
+})
+
+for (const [scenario, versionChange] of [
+  ["missing", undefined],
+  ["repeat", { previous: "0.3.19", current: "0.3.19" }],
+  ["rollback", { previous: "0.3.20", current: "0.3.19" }],
+  ["inconsistent", { previous: "0.3.18", current: "0.3.20" }],
+  ["malformed", { previous: "dev", current: "0.3.19" }],
+] as const) {
+  test(`the connection status remains visible when the collector change is ${scenario}`, async ({
+    page,
+  }) => {
+    await mockFleet(page, {
+      codex: true,
+      catalogAgents: [{ ...collector, version_change: versionChange }],
+    })
+    await page.getByRole("button", { name: "接入信息", exact: true }).click()
+    const dialog = page.getByRole("dialog")
+    await expect(dialog.getByText(publicUrl)).toBeVisible()
+    await dialog.getByRole("button", { name: "关闭", exact: true }).click()
+    await expect(page.getByRole("button", { name: "有新版本" })).toHaveCount(0)
+  })
+}
+
+test("an unavailable catalog leaves the connected Codex card usable", async ({
+  page,
+}) => {
+  await mockFleet(page, { codex: true, catalogUnavailable: true })
+  await page.getByRole("button", { name: "接入信息", exact: true }).click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog.getByText("暂无", { exact: true })).toBeVisible()
+  await dialog.getByRole("button", { name: "关闭", exact: true }).click()
+  await expect(page.getByRole("button", { name: "有新版本" })).toHaveCount(0)
+})
+
+test("pending Codex cards do not request updates", async ({ page }) => {
+  const { paths } = await mockFleet(page, {
+    codex: true,
+    status: 2,
+    catalogAgents: [collector],
+  })
+  await expect(
+    page.getByRole("button", { name: "接入信息", exact: true })
+  ).toBeVisible()
+  await expect(page.getByRole("button", { name: "有新版本" })).toHaveCount(0)
+  expect(paths).not.toContain(catalogPath)
 })
