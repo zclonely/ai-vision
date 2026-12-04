@@ -1,8 +1,10 @@
-import type { CSSProperties, MouseEventHandler } from "react"
+import { useRef, type CSSProperties, type MouseEventHandler } from "react"
 import { useTranslation } from "react-i18next"
 import { useNavigate } from "react-router-dom"
 import { AppWindow, Info, MinusCircle, Pencil } from "lucide-react"
 
+import type { CollectorVersionChange } from "@/agents/lib/useOnboardingCatalog"
+import { CollectorUpdateNotice } from "./CollectorUpdateNotice"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -39,6 +41,11 @@ export interface AgentCardProps {
   theme: AgentCardTheme
   status?: number
   statusText?: string
+  collectorUpdate?: {
+    change: CollectorVersionChange
+    scopeKey: string
+    dismiss: () => void
+  }
   framework?: string
   capabilities?: Record<string, unknown> | null
   integration?: { icon: string | null; onEdit?: () => void }
@@ -55,6 +62,7 @@ export function AgentCard({
   theme,
   status,
   statusText,
+  collectorUpdate,
   framework,
   capabilities,
   integration,
@@ -63,6 +71,7 @@ export function AgentCard({
 }: AgentCardProps) {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const titleRef = useRef<HTMLHeadingElement>(null)
   const detail = description || resolveAgentDisplayName(agentProduct, [])
   const setupAction = onViewConnection ?? integration?.onEdit
   const SetupIcon = onViewConnection ? Info : Pencil
@@ -136,8 +145,17 @@ export function AgentCard({
 
         {/* Name & description */}
         <div className="mb-4 space-y-1.5">
-          <div className="flex items-center gap-2">
-            <h3 className="truncate text-base font-medium text-foreground">
+          <div
+            className={cn(
+              "flex items-center gap-2",
+              collectorUpdate && "flex-wrap"
+            )}
+          >
+            <h3
+              ref={titleRef}
+              tabIndex={-1}
+              className="truncate text-base font-medium text-foreground"
+            >
               {displayName}
             </h3>
             {/* Status chip — driven by connection status for every agent.
@@ -157,6 +175,16 @@ export function AgentCard({
                     ? t("agentAccess.connected")
                     : t("agentAccess.pending"))}
               </span>
+            )}
+            {collectorUpdate && (
+              <CollectorUpdateNotice
+                key={collectorUpdate.scopeKey}
+                change={collectorUpdate.change}
+                onDismiss={() => {
+                  titleRef.current?.focus()
+                  collectorUpdate.dismiss()
+                }}
+              />
             )}
             {framework && (
               <span className="shrink-0 text-xs text-foreground">

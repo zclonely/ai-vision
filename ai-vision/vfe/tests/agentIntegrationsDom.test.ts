@@ -86,6 +86,7 @@ function renderPage(
     },
     "@tanstack/react-query": {
       useQueryClient: () => ({}),
+      useQuery: () => ({}),
       useMutation: () => ({}),
     },
     "@/contexts/AgentContext": {
@@ -100,7 +101,9 @@ function renderPage(
     "@/contexts/SpaceContext": {
       useSpace: () => ({ currentSpace: { id: "space-1", permissions: [] } }),
     },
-    "@/contexts/UserContext": {},
+    "@/contexts/UserContext": {
+      useUser: () => ({ user: { user_uuid: "test-viewer" } }),
+    },
     "@/lib/api": {},
     "@/components/error/Hint": {},
     "@/components/error/SpaceAgentGuard": {

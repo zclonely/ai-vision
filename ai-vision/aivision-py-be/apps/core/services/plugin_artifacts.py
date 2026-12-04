@@ -8,6 +8,8 @@ from pathlib import Path
 
 from django.conf import settings
 
+from aivision_backend.collector_policy import stable_version, validate_update_policy
+
 SUPPORT_FILES = {
     "native_config.py": "scripts/native_config.py",
     "hook_runtime.py": "scripts/hook_runtime.py",
@@ -107,6 +109,20 @@ def artifact_path(key: str, version: str, filename: str) -> Path | None:
         return None
 
 
+def codex_pilot_download(entry: dict) -> dict | None:
+    version = entry.get("version")
+    if entry.get("key") != "codex" or not stable_version(version):
+        return None
+    matches = [item for item in entry["downloads"]
+               if (item["platform"], item["arch"]) == ("darwin", "arm64")]
+    if len(matches) == 1:
+        item = matches[0]
+        if (item["target_filename"] == "cdxhooks" and item["size"] > 0
+                and item["url"].endswith(f"/cdxhooks-{version}-darwin-arm64")):
+            return item
+    return None
+
+
 def latest_plugin(plugin: dict, base: str) -> dict:
     key = plugin["key"]
     prefix = f"{base}/api/public/onboarding/plugins/{key}"
@@ -134,6 +150,9 @@ def latest_plugin(plugin: dict, base: str) -> dict:
             })
         if result["downloads"]:
             result["version"] = version
+        if "update_policy" in manifest and (download := codex_pilot_download(result)):
+            validate_update_policy(manifest["update_policy"], version, download["collection_modes"])
+            result["update_policy"] = manifest["update_policy"]
     except (OSError, ValueError, KeyError, TypeError):
         pass
     return result

@@ -25,6 +25,20 @@ Codex、Claude Code 等 Agent 应用推荐对应的 AI Vision 专用采集插件
 
 用户教程分别见[现成 Agent 应用接入](https://aivision.mintlify.site/zh-CN/integrations/agents)与[自建 Agent 接入](https://aivision.mintlify.site/zh-CN/integrations/frameworks)。目录或示例变更后，更新部署中的接入目录；仅更新前端不会自动刷新数据库保存的 guide。
 
+## Codex 采集器更新策略
+
+发布维护者可在 `codex/cdxhooks/update-policies/<采集器版本>.json` 添加可选策略，文件名使用当次构建的 Cargo 三段稳定版本号。构建器将策略随对应的 macOS ARM64 制品写入 `dist/codex/latest.json`。各平台合并和发布校验会检查制品与策略的一致性。
+
+| 字段 | 取值 |
+|---|---|
+| `platform`、`arch` | 本次试点固定为 `darwin`、`arm64` |
+| `affected_versions` | 受影响的已安装采集器版本列表，每项为低于当前制品的精确三段稳定版本号 |
+| `collection_modes` | 受影响的模式列表，可选 `full`、`privacy`，对应制品须支持这些模式 |
+| `level` | `recommended` 或 `required` |
+| `reason` | 在公开目录展示的单行原因，最多 512 字符 |
+
+标准后端在启动服务前校验制品 SHA-256 并记录版本。使用自定义启动脚本时，在 `manage.py migrate` 后运行 `manage.py record_collector_release`，原生后端使用 `./manage record_collector_release`。首次部署建立基线，后续升级后公开目录返回 `version_change.previous` 和 `version_change.current`。相同制品重启保留变更记录，回滚、缺少可用制品或同版本更换制品内容会清除该记录。
+
 ## 七类安装方式
 
 | 市场 Agent / 安装脚本 key | 原生登记位置 | 本部署生成的生产制品 |

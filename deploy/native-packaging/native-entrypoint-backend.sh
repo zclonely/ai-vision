@@ -41,4 +41,5 @@ run_startup ./manage seed_data
 if [ "$#" -gt 0 ]; then
   exec "$@"
 fi
+run_startup ./manage record_collector_release
 exec ./manage serve_with_projector --address "0.0.0.0:${BE_PORT:-8001}"

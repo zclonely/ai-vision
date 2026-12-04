@@ -69,3 +69,4 @@ from .diagnosis_quick_run import DiagnosisRunTrace as DiagnosisRunTrace
 
 from .model_pricing import ModelPricingCatalogSnapshot, ModelPricingCatalogState, ModelPricingRule
 from .model_exchange_rates import ModelExchangeRateSnapshot, ModelExchangeRateState
+from .collector_release import CollectorReleaseState

@@ -715,6 +715,7 @@ If cleanup is interrupted, rerun the same command with the original selectors.
 | Command | What it does |
 |---|---|
 | `connect <plugin>` | Register/reuse the Agent, request installation authorization and run the deployment installer. |
+| `agent check-update codex` | Compare the installed macOS arm64 collector with the selected deployment and assess its saved mode against the published update policy. Supports `--profile`, `--config-dir` and `--format json`. |
 | `agent status <plugin>` | Independently check local registration, reporting credentials and recent traces. |
 
 `aiv connect codex` uses the logged-in account's current space and downloads the

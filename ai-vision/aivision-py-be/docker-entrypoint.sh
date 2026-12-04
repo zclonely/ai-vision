@@ -29,4 +29,5 @@ if [ "$#" -gt 0 ]; then
   exec "$@"
 fi
 
+"${MANAGE[@]}" record_collector_release
 exec "${MANAGE[@]}" serve_with_projector --address "0.0.0.0:${BE_PORT:-8001}"

@@ -51,6 +51,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { AgentCard } from "@/components/agents/AgentCard"
+import { useCodexCollectorUpdate } from "@/components/agents/useCodexCollectorUpdate"
 import { Hint } from "@/components/error/Hint"
 import { SpaceGuard } from "@/components/error/SpaceAgentGuard"
 import { WarningsBar } from "@/components/agents/guidance"
@@ -61,6 +62,7 @@ import {
 } from "@/components/agents/guidance/localizeGuideSections"
 import { HermesRelayGuide } from "./onboarding/HermesRelayGuide"
 import { isHermesRelayOnboarding } from "./onboarding/hermesRelayConfiguration"
+import { useOnboardingCatalog } from "@/agents/lib/useOnboardingCatalog"
 import { ApplicationConnectionDetails } from "./onboarding/ApplicationConnectionDetails"
 import { EnableSteps, Fireworks } from "@/components/agents/celebration"
 import {
@@ -129,6 +131,10 @@ interface FleetAgent {
   metadata: Record<string, unknown> | null
   status: number
   icon?: string | null
+}
+
+function isConnectedCodex(agent: FleetAgent) {
+  return agent.agent_product === "Codex" && agent.status === 1
 }
 
 interface ModalAgent {
@@ -202,6 +208,7 @@ function AgentFleetContent({
   onViewGuide: (agent: ModalAgent, trigger: HTMLButtonElement) => void
 }) {
   const { currentSpace } = useSpace()
+  const { user } = useUser()
   const navigate = useNavigate()
   const spaceId = currentSpace?.id ?? ""
   const canManage = currentSpace?.permissions.includes("agent.manage") ?? false
@@ -309,6 +316,13 @@ function AgentFleetContent({
       !getIntegrationProjectIdentity(agent, agentTypes)
   )
 
+  const catalog = useOnboardingCatalog(customFleet.some(isConnectedCodex))
+  const collectorUpdate = useCodexCollectorUpdate(
+    catalog.isSuccess ? catalog.data.codexVersionChange : undefined,
+    user?.user_uuid,
+    spaceId
+  )
+
   if (allFleetAgents.length === 0) {
     return (
       <Hint
@@ -379,6 +393,11 @@ function AgentFleetContent({
                     ? agent.status === 1
                       ? t("agentAccess.connected")
                       : t("langfuseOnboarding.frameworkNotConnected")
+                    : undefined
+                }
+                collectorUpdate={
+                  isApplication && isConnectedCodex(agent)
+                    ? collectorUpdate
                     : undefined
                 }
                 framework={identity?.framework}
