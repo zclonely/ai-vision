@@ -10,6 +10,8 @@ const appName = "DeepSeek Harness"
 async function mockFleet(
   page: Page,
   options: {
+    userUuid?: string
+    spaceId?: string
     catalogUnavailable?: boolean
     hermes?: boolean
     codex?: boolean
@@ -18,6 +20,7 @@ async function mockFleet(
     savedGuide?: "linux-only" | "windows-and-unix"
   } = {}
 ) {
+  const fleetSpace = options.spaceId ?? spaceUuid
   const linuxOnly = options.savedGuide === "linux-only"
   const codex = options.codex || linuxOnly
   const name = options.hermes ? "Hermes Agent" : codex ? "Codex" : appName
@@ -49,7 +52,7 @@ async function mockFleet(
       return
     }
     if (options.savedGuide && request.method() === "POST") {
-      if (path === `/api/v1/spaces/${spaceUuid}/agents/create`) {
+      if (path === `/api/v1/spaces/${fleetSpace}/agents/create`) {
         await route.fulfill({
           json: { code: 0, data: { agent_uuid: agentUuid } },
         })
@@ -57,7 +60,7 @@ async function mockFleet(
       }
       if (
         path ===
-        `/api/v1/spaces/${spaceUuid}/agents/${agentUuid}/installation-tokens`
+        `/api/v1/spaces/${fleetSpace}/agents/${agentUuid}/installation-tokens`
       ) {
         await route.fulfill({
           json: {
@@ -72,20 +75,27 @@ async function mockFleet(
       }
     }
     const result = guideFixture(
-      path.replace(spaceUuid, guideSpace),
+      path.replace(fleetSpace, guideSpace),
       request.method(),
       null,
       state,
       url.searchParams
     )
+    if (
+      options.userUuid &&
+      ["/api/v1/user/me", "/api/v1/auth/me"].includes(path)
+    ) {
+      const viewer = result.body.data as { user_uuid: string }
+      viewer.user_uuid = options.userUuid
+    }
     if (path === "/api/v1/spaces") {
       const data = result.body.data as {
         items: { space_id: string; permissions: string[] }[]
       }
-      data.items[0].space_id = spaceUuid
+      data.items[0].space_id = fleetSpace
       data.items[0].permissions.push("space.key.read_masked")
     }
-    if (path === `/api/v2/spaces/${spaceUuid}/agents`) {
+    if (path === `/api/v2/spaces/${fleetSpace}/agents`) {
       const data = result.body.data as {
         agents: Record<string, unknown>[]
         agent_types: Record<string, unknown>[]
@@ -166,7 +176,7 @@ async function mockFleet(
     }
     await route.fulfill({ status: result.status, json: result.body })
   })
-  await page.goto(`/access?spaceId=${spaceUuid}`)
+  await page.goto(`/access?spaceId=${fleetSpace}`)
   return { name, paths }
 }
 
@@ -405,9 +415,11 @@ const collector = {
   version_change: { previous: "0.3.18", current: "0.3.19" },
 }
 
-test("a connected Codex card shows only the deployment collector change on hover and focus", async ({
+test("a connected Codex card opens a local check command with the keyboard or pointer", async ({
   page,
+  context,
 }, testInfo) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"])
   const { paths } = await mockFleet(page, {
     codex: true,
     catalogAgents: [collector],
@@ -415,33 +427,139 @@ test("a connected Codex card shows only the deployment collector change on hover
   const card = page.locator(".group").filter({
     has: page.getByRole("heading", { name: "Codex", exact: true }),
   })
-  const badge = card.getByRole("button", { name: "有新版本", exact: true })
-  const details = card.getByRole("button", { name: "接入信息" })
-  const tooltip = page.getByRole("tooltip")
-  await expect(badge).toBeVisible()
-  await expect(card.getByText("已接入", { exact: true })).toBeVisible()
-  await expect(tooltip).toHaveCount(0)
-  await card.screenshot({ path: testInfo.outputPath("collector-card.png") })
-  await badge.hover()
-  await expect(tooltip).toHaveText("本部署采集器：0.3.18 → 0.3.19")
-  const bounds = (await card.boundingBox())!
-  await page.screenshot({
-    path: testInfo.outputPath("collector-tooltip.png"),
-    clip: bounds,
+  const badge = card.getByRole("button", {
+    name: "采集器有新版本",
+    exact: true,
   })
-  await page.mouse.move(0, 0, { steps: 12 })
-  await expect(tooltip).toBeHidden()
+  const details = card.getByRole("button", { name: "接入信息" })
+  const notice = page.getByRole("dialog", {
+    name: "采集器版本：0.3.18 → 0.3.19",
+  })
+  await expect(card.getByText("已接入", { exact: true })).toBeVisible()
+  await expect(badge).toBeVisible()
+  await card.screenshot({ path: testInfo.outputPath("collector-card.png") })
   await details.focus()
   await page.keyboard.press("Shift+Tab")
   await expect(badge).toBeFocused()
-  await expect(tooltip).toHaveText("本部署采集器：0.3.18 → 0.3.19")
+  await expect(notice).toHaveCount(0)
+  await page.keyboard.press("Enter")
+  await expect(notice.getByText("aiv agent check-update codex")).toBeVisible()
+  await expect(notice.getByText(/在安装 Codex 的机器上/)).toBeVisible()
+  await expect(notice.getByRole("button", { name: "复制命令" })).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(notice.getByRole("button", { name: "已复制" })).toBeVisible()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    "aiv agent check-update codex"
+  )
   await page.keyboard.press("Escape")
-  await expect(tooltip).toBeHidden()
+  await expect(notice).toBeHidden()
+  await expect(badge).toBeFocused()
+  await badge.click()
+  await expect(notice.getByRole("button", { name: "复制命令" })).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath("collector-popover.png") })
+  await card.getByRole("heading").click()
+  await expect(notice).toBeHidden()
+  await expect(badge).toBeVisible()
   await details.click()
   const dialog = page.getByRole("dialog")
   await expect(dialog.getByText(publicUrl)).toBeVisible()
   await expect(dialog.getByText(/有新版本|0\.3\.19/)).toHaveCount(0)
   expect(paths.filter((path) => path === catalogPath)).toHaveLength(1)
+})
+
+test("the local check command can be copied without the asynchronous clipboard API", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", { value: undefined })
+    document.addEventListener("copy", (event) => {
+      document.documentElement.dataset.copied =
+        event.clipboardData?.getData("text/plain")
+    })
+  })
+  await mockFleet(page, { codex: true, catalogAgents: [collector] })
+  await page.getByRole("button", { name: "采集器有新版本" }).click()
+  const copy = page.getByRole("button", { name: "复制命令" })
+  await copy.click()
+  await expect(page.getByRole("button", { name: "已复制" })).toBeFocused()
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-copied",
+    "aiv agent check-update codex"
+  )
+})
+
+test("dismissing a collector notice applies only to that target version, user and Space", async ({
+  page,
+}) => {
+  const options = {
+    codex: true,
+    catalogAgents: [collector],
+    userUuid: "reviewer",
+  }
+  await mockFleet(page, options)
+  const badge = page.getByRole("button", { name: "采集器有新版本" })
+  await badge.click()
+  await page.getByRole("button", { name: "关闭提示" }).click()
+  await expect(badge).toHaveCount(0)
+  await expect(
+    page.getByRole("heading", { name: "Codex", exact: true })
+  ).toBeFocused()
+  await Promise.all([
+    page.waitForResponse(
+      (response) => new URL(response.url()).pathname === catalogPath
+    ),
+    page.reload(),
+  ])
+  await expect(page.getByRole("button", { name: "接入信息" })).toBeVisible()
+  await expect(badge).toHaveCount(0)
+  options.userUuid = "another-reviewer"
+  await page.reload()
+  await expect(badge).toBeVisible()
+  options.userUuid = "reviewer"
+  await mockFleet(page, {
+    ...options,
+    spaceId: "55555555-5555-4555-8555-555555555555",
+  })
+  await expect(badge).toBeVisible()
+  await mockFleet(page, {
+    ...options,
+    catalogAgents: [
+      {
+        key: "codex",
+        version: "0.3.20",
+        version_change: { previous: "0.3.19", current: "0.3.20" },
+      },
+    ],
+  })
+  await badge.click()
+  await expect(
+    page.getByRole("dialog", { name: "采集器版本：0.3.19 → 0.3.20" })
+  ).toBeVisible()
+})
+
+test("a blocked preference write still dismisses the notice for the current visit", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const setItem = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key, value) {
+      if (key.startsWith("aivision:collector-update:"))
+        throw new DOMException("Storage full", "QuotaExceededError")
+      setItem.call(this, key, value)
+    }
+  })
+  await mockFleet(page, { codex: true, catalogAgents: [collector] })
+  const badge = page.getByRole("button", { name: "采集器有新版本" })
+  await badge.click()
+  await page.getByRole("button", { name: "关闭提示" }).click()
+  await expect(badge).toHaveCount(0)
+  await page.locator('[data-product-guide="agent-market-tab"]').click()
+  await expect(
+    page.locator('[data-product-guide="agent-market"]')
+  ).toBeVisible()
+  await page.getByRole("button", { name: "我的 Agent 频道" }).click()
+  await expect(page.getByRole("button", { name: "接入信息" })).toBeVisible()
+  await expect(badge).toHaveCount(0)
 })
 
 for (const [scenario, versionChange] of [
@@ -462,7 +580,9 @@ for (const [scenario, versionChange] of [
     const dialog = page.getByRole("dialog")
     await expect(dialog.getByText(publicUrl)).toBeVisible()
     await dialog.getByRole("button", { name: "关闭", exact: true }).click()
-    await expect(page.getByRole("button", { name: "有新版本" })).toHaveCount(0)
+    await expect(
+      page.getByRole("button", { name: "采集器有新版本" })
+    ).toHaveCount(0)
   })
 }
 
@@ -474,7 +594,9 @@ test("an unavailable catalog leaves the connected Codex card usable", async ({
   const dialog = page.getByRole("dialog")
   await expect(dialog.getByText("暂无", { exact: true })).toBeVisible()
   await dialog.getByRole("button", { name: "关闭", exact: true }).click()
-  await expect(page.getByRole("button", { name: "有新版本" })).toHaveCount(0)
+  await expect(
+    page.getByRole("button", { name: "采集器有新版本" })
+  ).toHaveCount(0)
 })
 
 test("pending Codex cards do not request updates", async ({ page }) => {
@@ -486,6 +608,8 @@ test("pending Codex cards do not request updates", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: "接入信息", exact: true })
   ).toBeVisible()
-  await expect(page.getByRole("button", { name: "有新版本" })).toHaveCount(0)
+  await expect(
+    page.getByRole("button", { name: "采集器有新版本" })
+  ).toHaveCount(0)
   expect(paths).not.toContain(catalogPath)
 })

@@ -51,6 +51,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { AgentCard } from "@/components/agents/AgentCard"
+import { useCodexCollectorUpdate } from "@/components/agents/useCodexCollectorUpdate"
 import { Hint } from "@/components/error/Hint"
 import { SpaceGuard } from "@/components/error/SpaceAgentGuard"
 import { WarningsBar } from "@/components/agents/guidance"
@@ -207,6 +208,7 @@ function AgentFleetContent({
   onViewGuide: (agent: ModalAgent, trigger: HTMLButtonElement) => void
 }) {
   const { currentSpace } = useSpace()
+  const { user } = useUser()
   const navigate = useNavigate()
   const spaceId = currentSpace?.id ?? ""
   const canManage = currentSpace?.permissions.includes("agent.manage") ?? false
@@ -315,6 +317,11 @@ function AgentFleetContent({
   )
 
   const catalog = useOnboardingCatalog(customFleet.some(isConnectedCodex))
+  const collectorUpdate = useCodexCollectorUpdate(
+    catalog.isSuccess ? catalog.data.codexVersionChange : undefined,
+    user?.user_uuid,
+    spaceId
+  )
 
   if (allFleetAgents.length === 0) {
     return (
@@ -388,9 +395,9 @@ function AgentFleetContent({
                       : t("langfuseOnboarding.frameworkNotConnected")
                     : undefined
                 }
-                versionChange={
-                  isApplication && isConnectedCodex(agent) && catalog.isSuccess
-                    ? catalog.data.codexVersionChange
+                collectorUpdate={
+                  isApplication && isConnectedCodex(agent)
+                    ? collectorUpdate
                     : undefined
                 }
                 framework={identity?.framework}
